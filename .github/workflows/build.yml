@@ -1,11 +1,9 @@
-name: build
+name: diagnostic
 on:
   push:
-    branches-ignore: ["resultats*"]
-  workflow_dispatch:
-
+    branches: [diagnostic]
 jobs:
-  build:
+  d:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -14,44 +12,23 @@ jobs:
           java-version: '25'
           distribution: 'microsoft'
           cache: gradle
-      - run: chmod +x ./gradlew
-      - run: ./gradlew build --stacktrace
-      - uses: actions/upload-artifact@v7
-        with:
-          name: bouclier-porteur
-          path: build/libs/
-
-  test:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-java@v5
-        with:
-          java-version: '25'
-          distribution: 'microsoft'
-          cache: gradle
-      - run: sudo apt-get update && sudo apt-get install -y xvfb mesa-vulkan-drivers libgl1-mesa-dri libglx-mesa0
-      - name: Carry On (test de compatibilite)
-        run: |
-          mkdir -p mods-test
-          curl -fsSG 'https://api.modrinth.com/v2/project/carry-on/version' --data-urlencode 'loaders=["fabric"]' --data-urlencode 'game_versions=["26.1.2"]' > /tmp/v.json
-          jq -r '.[0].version_number' /tmp/v.json
-          curl -fsSL -o mods-test/carryon.jar "$(jq -r '.[0].files[0].url' /tmp/v.json)"
-      - run: chmod +x ./gradlew
-      - run: ./gradlew build
-      - run: timeout 540 ./gradlew runClientGameTest --stacktrace
-      - name: Depose le .jar et les captures dans la branche resultats-26.1.2
-        if: always()
-        run: |
-          mkdir -p /tmp/r/captures
-          cp build/libs/*.jar /tmp/r/ || true
-          find . -path '*screenshots*' -name '*.png' -exec cp {} /tmp/r/captures/ \; || true
-          find build -name 'latest.log' -exec cp {} /tmp/r/ \; || true
-          cd /tmp/r
-          git init -q -b resultats-26.1.2
-          git add -A
-          git -c user.name=github-actions -c user.email=actions@github.com commit --allow-empty -qm "Resultats de ${GITHUB_SHA}"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" resultats-26.1.2
+      - run: chmod +x gradlew; ./gradlew build -q
+      - run: |
+          J=$(find ~/.gradle -path '*26.1.2*' -name 'minecraft-client.jar' | head -1); echo "JAR $J"
+          M=net.minecraft
+          s() { echo "@@ $1"; javap -p -cp $J $1 | grep -E "${2:-.}" || true; }
+          s $M.client.model.HumanoidModel 'setupA|ModelPart|class'
+          s $M.client.model.player.PlayerModel 'setupA|class'
+          for c in AvatarRenderState HumanoidRenderState ArmedEntityRenderState; do s $M.client.renderer.entity.state.$c; done
+          s $M.client.renderer.entity.player.AvatarRenderer 'extract|class'
+          s "$M.world.item.Item\$Properties" 'enchantable|attributes|component|epairable|quipp'
+          s $M.world.item.component.ItemAttributeModifiers 'builder|record|class'
+          s "$M.world.item.component.ItemAttributeModifiers\$Builder"
+          s $M.world.inventory.ArmorSlot
+          s $M.world.entity.LivingEntity 'quipp|swing\('
+          s $M.world.entity.player.Player 'quipp|swing\('
+          s $M.world.entity.player.Inventory 'placeItem|add\('
+          s $M.world.item.enchantment.Enchantments 'MENDING|UNBREAKING| PROTECTION'
+          echo "@@ mayPlace"; javap -p -c -cp $J $M.world.inventory.ArmorSlot | grep -A14 'mayPlace('
+          echo "@@ tags"; unzip -p $J data/minecraft/tags/item/enchantable/armor.json data/minecraft/tags/item/enchantable/durability.json data/minecraft/enchantment/protection.json | head -90
+          echo "@@FIN"
