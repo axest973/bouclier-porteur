@@ -1,4 +1,7 @@
 {
   "item.bouclier_porteur.bouclier_porteur": "Carrier Shield",
-  "message.bouclier_porteur.complet": "There is no room left on the shield"
+  "message.bouclier_porteur.complet": "There is no room left on the shield",
+  "key.bouclier_porteur.lancer": "Throw carried mob (hold)",
+  "key.category.bouclier_porteur.principal": "Carrier Shield",
+  "message.bouclier_porteur.interdit": "This creature is too powerful to be carried"
 }

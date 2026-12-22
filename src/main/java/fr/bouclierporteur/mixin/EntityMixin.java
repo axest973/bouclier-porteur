@@ -27,7 +27,7 @@ public abstract class EntityMixin {
 	private void bouclierPorteur$refuserBoucle(Entity monture, boolean force, boolean evenement,
 			CallbackInfoReturnable<Boolean> cir) {
 		Entity passager = (Entity) (Object) this;
-		if (passager instanceof Player && Boucles.creerait(passager, monture)) {
+		if (monture instanceof Player && Boucles.creerait(passager, monture)) {
 			if (!passager.level().isClientSide()) {
 				Boucles.signaler("Monture en boucle refusee", passager);
 			}
@@ -40,8 +40,7 @@ public abstract class EntityMixin {
 			method = "positionRider(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/entity/Entity$MoveFunction;)V",
 			at = @At("HEAD"), cancellable = true)
 	private void bouclierPorteur$placer(Entity passager, Entity.MoveFunction deplacer, CallbackInfo ci) {
-		if (!((Object) this instanceof Player porteur) || !(passager instanceof Player)
-				|| !BouclierPorteur.porteBouclier(porteur)) {
+		if (!((Object) this instanceof Player porteur) || !BouclierPorteur.porteBouclier(porteur)) {
 			return;
 		}
 		int place = porteur.getPassengers().indexOf(passager);
@@ -52,14 +51,14 @@ public abstract class EntityMixin {
 		double x = 0;
 		double z = 0;
 		if (total == 2) {
-			x = place == 0 ? 0.4 : -0.4;
+			x = place == 0 ? 0.5 : -0.5;
 		} else if (total > 2) {
-			x = place % 2 == 0 ? 0.4 : -0.4;
-			z = place < 2 ? 0.4 : -0.4;
+			x = place % 2 == 0 ? 0.5 : -0.5;
+			z = place < 2 ? 0.5 : -0.5;
 		}
 		Vec3 decalage = new Vec3(x, 0, z).yRot((float) Math.toRadians(-porteur.yBodyRot));
-		// 0.25 : tête + épaisseur du bouclier. 0.6 : hauteur des hanches d'un joueur assis.
-		double y = porteur.getY() + porteur.getBbHeight() + 0.25 - 0.6;
+		// 0.25 : tête + épaisseur du bouclier. Un joueur assis est posé sur les hanches, un mob sur les pieds.
+		double y = porteur.getY() + porteur.getBbHeight() + 0.25 - passager.getVehicleAttachmentPoint(porteur).y;
 		deplacer.accept(passager, porteur.getX() + decalage.x, y, porteur.getZ() + decalage.z);
 		ci.cancel();
 	}

@@ -1,4 +1,7 @@
 {
   "item.bouclier_porteur.bouclier_porteur": "Bouclier porteur",
-  "message.bouclier_porteur.complet": "Il n'y a plus de place sur le bouclier"
+  "message.bouclier_porteur.complet": "Il n'y a plus de place sur le bouclier",
+  "key.bouclier_porteur.lancer": "Lancer la créature portée (maintenir)",
+  "key.category.bouclier_porteur.principal": "Bouclier porteur",
+  "message.bouclier_porteur.interdit": "Cette créature est trop puissante pour être portée"
 }

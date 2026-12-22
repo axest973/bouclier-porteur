@@ -8,7 +8,8 @@
   "license": "MIT",
   "environment": "*",
   "entrypoints": {
-    "main": ["fr.bouclierporteur.BouclierPorteur"]
+    "main": ["fr.bouclierporteur.BouclierPorteur"],
+    "client": ["fr.bouclierporteur.client.BouclierPorteurClient"]
   },
   "mixins": ["bouclier_porteur.mixins.json"],
   "depends": {

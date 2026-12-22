@@ -31,6 +31,7 @@ public class BouclierPorteur implements ModInitializer {
 				.register(contenu -> contenu.accept(BOUCLIER));
 
 		Transport.initialiser();
+		Lancer.initialiser();
 		TeleportationWaystone.initialiser();
 	}
 

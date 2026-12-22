@@ -11,6 +11,7 @@ import net.blay09.mods.waystones.api.event.WaystoneTeleportEntityEvent;
 import net.blay09.mods.waystones.api.event.WaystoneTeleportEvent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 
 /**
  * Juste avant que Waystones déplace le porteur, on descend ses passagers et on les ajoute
@@ -36,12 +37,12 @@ public final class TeleportationWaystone {
 					|| !(evenement.getEntity() instanceof ServerPlayer porteur)) {
 				return;
 			}
-			List<ServerPlayer> passagers = Transport.passagersDe(porteur);
+			List<Entity> passagers = Transport.passagersDe(porteur);
 			if (passagers.isEmpty()) {
 				return;
 			}
-			EN_COURS.put(contexte, passagers.stream().map(ServerPlayer::getUUID).toList());
-			for (ServerPlayer passager : passagers) {
+			EN_COURS.put(contexte, passagers.stream().map(Entity::getUUID).toList());
+			for (Entity passager : passagers) {
 				passager.stopRiding();
 				if (!contexte.getAdditionalEntities().contains(passager)) {
 					contexte.addAdditionalEntity(passager);
@@ -71,7 +72,7 @@ public final class TeleportationWaystone {
 			ServerPlayer porteur = serveur.getPlayerList().getPlayer(remontee.porteur());
 			if (porteur != null) {
 				for (UUID id : remontee.passagers()) {
-					ServerPlayer passager = serveur.getPlayerList().getPlayer(id);
+					Entity passager = porteur.level().getEntity(id);
 					if (passager != null && passager.distanceToSqr(porteur) < 256) {
 						Transport.faireMonter(passager, porteur);
 					}

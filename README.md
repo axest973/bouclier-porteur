@@ -10,6 +10,9 @@ Un bouclier à porter sur la tête pour transporter jusqu'à 4 joueurs, y compri
 | Bloquer | Clic droit, bouclier en main |
 | Grimper sur un porteur | Clic droit sur lui, main vide |
 | Soulever un joueur | Accroupi + clic droit sur lui, main vide |
+| Soulever une créature | Accroupi + clic droit sur elle, main vide |
+| Lancer la créature | Maintenir R puis relâcher (15 blocs maximum) |
+| Poser la créature | Appuyer brièvement sur R |
 | Descendre | S'accroupir |
 | Déposer tout le monde | Retirer le bouclier de sa tête |
 

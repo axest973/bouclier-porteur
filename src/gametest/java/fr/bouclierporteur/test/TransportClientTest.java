@@ -103,6 +103,8 @@ public class TransportClientTest implements FabricClientGameTest {
 			verifierPassagers(context, serveur.computeOnServer(s -> porteur(s).getPassengers().size()), 4);
 			context.takeScreenshot("2_quatre_passagers");
 
+			testerCreatures(context, monde);
+
 			// Boucles : soi-meme, l'un sur l'autre, puis boucle forcee par un mod fautif
 			serveur.runOnServer(s -> {
 				ServerPlayer p = porteur(s);
@@ -218,6 +220,147 @@ public class TransportClientTest implements FabricClientGameTest {
 			serveur.runOnServer(s -> verifier(BouclierPorteur.porteBouclier(porteur(s))
 					&& porteur(s).getMainHandItem().isEmpty(), "accroupi + clic droit n'equipe pas"));
 		}
+	}
+
+	private static net.minecraft.world.entity.Mob creer(MinecraftServer s, String type) {
+		ServerPlayer p = porteur(s);
+		s.getCommands().performPrefixedCommand(s.createCommandSourceStack(), String.format(java.util.Locale.ROOT,
+				"summon %s %.2f %.2f %.2f {Tags:[\"essai\"],PersistenceRequired:1b}", type, p.getX() + 2, p.getY(), p.getZ()));
+		return p.level().getEntitiesOfClass(net.minecraft.world.entity.Mob.class, p.getBoundingBox().inflate(20),
+				m -> m.entityTags().contains("essai") && m.getType() == net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE
+						.getValue(net.minecraft.resources.Identifier.withDefaultNamespace(type)) && !m.isPassenger()).getFirst();
+	}
+
+	private static void cliquer(ServerPlayer p, net.minecraft.world.entity.Entity cible) {
+		p.setShiftKeyDown(true);
+		net.fabricmc.fabric.api.event.player.UseEntityCallback.EVENT.invoker().interact(
+				p, p.level(), net.minecraft.world.InteractionHand.MAIN_HAND, cible, null);
+		p.setShiftKeyDown(false);
+	}
+
+	private net.minecraft.world.entity.Mob mob;
+	private double distanceMax;
+
+	private void lancerEtMesurer(ClientGameTestContext context, TestSingleplayerContext monde, String nom, double minimum) {
+		var serveur = monde.getServer();
+		double[] depart = serveur.computeOnServer(s -> new double[] {porteur(s).getX(), porteur(s).getZ()});
+		distanceMax = 0;
+		context.getInput().holdKey(fr.bouclierporteur.client.BouclierPorteurClient.touche);
+		context.waitTicks(12);
+		context.takeScreenshot(nom + "_charge");
+		context.waitTicks(15);
+		context.getInput().releaseKey(fr.bouclierporteur.client.BouclierPorteurClient.touche);
+		for (int i = 0; i < 90; i++) {
+			context.waitTick();
+			if (i == 10) {
+				context.takeScreenshot(nom + "_en_vol");
+			}
+			serveur.runOnServer(s -> distanceMax = Math.max(distanceMax,
+					Math.hypot(mob.getX() - depart[0], mob.getZ() - depart[1])));
+		}
+		System.out.println("[essai] " + nom + " distance " + distanceMax);
+		verifier(!mob.isPassenger(), nom + " : pas lance");
+		verifier(distanceMax <= 15.0, nom + " : trop loin " + distanceMax);
+		verifier(distanceMax >= minimum, nom + " : trop court " + distanceMax);
+	}
+
+	private void testerCreatures(ClientGameTestContext context, TestSingleplayerContext monde) {
+		var serveur = monde.getServer();
+		serveur.runCommand("difficulty normal");
+		serveur.runOnServer(s -> {
+			amis.forEach(net.minecraft.world.entity.Entity::stopRiding);
+			for (String boss : List.of("warden", "wither", "elder_guardian")) {
+				var b = creer(s, boss);
+				cliquer(porteur(s), b);
+				verifier(!b.isPassenger(), boss + " a ete porte");
+				b.discard();
+			}
+			for (String type : List.of("creeper", "zombie", "cow", "slime")) {
+				var m = creer(s, type);
+				cliquer(porteur(s), m);
+				verifier(m.getVehicle() == porteur(s), type + " n'est pas porte");
+			}
+		});
+		context.waitTicks(100);
+		serveur.runOnServer(s -> {
+			verifier(porteur(s).getHealth() == porteur(s).getMaxHealth(), "le porteur est blesse");
+			verifier(porteur(s).getPassengers().size() == 4, "creature perdue : " + porteur(s).getPassengers().size());
+		});
+		verifierPassagers(context, 4, 4);
+		context.takeScreenshot("8_quatre_creatures");
+		serveur.runOnServer(s -> List.copyOf(porteur(s).getPassengers()).forEach(net.minecraft.world.entity.Entity::discard));
+		serveur.runCommand("kill @e[tag=essai]");
+		context.waitTicks(5);
+
+		// Terrain plat, regard droit puis vers le haut
+		for (float inclinaison : new float[] {0, -35}) {
+			serveur.runOnServer(s -> {
+				mob = creer(s, "cow");
+				cliquer(porteur(s), mob);
+			});
+			context.runOnClient(c -> c.player.setXRot(inclinaison));
+			context.waitTicks(5);
+			lancerEtMesurer(context, monde, inclinaison == 0 ? "9_plat" : "10_vers_le_haut", 9);
+			serveur.runOnServer(s -> mob.discard());
+		}
+
+		// Du haut d'une tour : la chute ne doit pas allonger la portee, meme pour un mob volant
+		context.runOnClient(c -> c.player.setXRot(0));
+		serveur.runOnServer(s -> {
+			ServerPlayer p = porteur(s);
+			BlockPos haut = p.blockPosition().above(50);
+			p.level().setBlockAndUpdate(haut.below(), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+			p.teleportTo(haut.getX() + 0.5, haut.getY(), haut.getZ() + 0.5);
+		});
+		context.waitTicks(20);
+		for (String type : List.of("chicken", "zombie")) {
+			serveur.runOnServer(s -> {
+				mob = creer(s, type);
+				cliquer(porteur(s), mob);
+			});
+			context.waitTicks(5);
+			lancerEtMesurer(context, monde, "11_tour_" + type, 9);
+			serveur.runOnServer(s -> mob.discard());
+		}
+
+		// Appui bref : poser ; puis waystone avec une creature
+		serveur.runOnServer(s -> {
+			ServerPlayer p = porteur(s);
+			p.teleportTo(p.getX(), p.getY() - 50, p.getZ());
+			p.resetFallDistance();
+		});
+		context.waitTicks(20);
+		serveur.runOnServer(s -> {
+			mob = creer(s, "cow");
+			cliquer(porteur(s), mob);
+		});
+		context.waitTicks(5);
+		context.getInput().holdKeyFor(fr.bouclierporteur.client.BouclierPorteurClient.touche, 1);
+		context.waitTicks(5);
+		serveur.runOnServer(s -> {
+			verifier(!mob.isPassenger() && mob.distanceTo(porteur(s)) < 3, "appui bref ne pose pas");
+			cliquer(porteur(s), mob);
+			teleporter(s, s.getLevel(Level.NETHER), 200);
+		});
+		context.waitTicks(150);
+		serveur.runOnServer(s -> {
+			verifier(porteur(s).level().dimension() == Level.NETHER, "pas dans le Nether");
+			verifier(porteur(s).getPassengers().size() == 1
+					&& porteur(s).getFirstPassenger() instanceof net.minecraft.world.entity.animal.cow.Cow, "vache perdue en route");
+			porteur(s).getFirstPassenger().discard();
+			teleporter(s, s.overworld(), 200);
+		});
+		context.waitTicks(100);
+		serveur.runOnServer(s -> {
+			for (int i = 0; i < 5; i++) {
+				amis.get(i).teleportTo(porteur(s).level(), porteur(s).getX() + 2, porteur(s).getY(), porteur(s).getZ(),
+						java.util.Set.of(), 0, 0, true);
+			}
+			for (int i = 0; i < 4; i++) {
+				verifier(Transport.faireMonter(amis.get(i), porteur(s)), "un ami ne remonte pas");
+			}
+		});
+		context.waitTicks(20);
 	}
 
 	private static ServerPlayer porteur(MinecraftServer serveur) {

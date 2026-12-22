@@ -23,7 +23,7 @@ jobs:
 
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -42,7 +42,7 @@ jobs:
           curl -fsSL -o mods-test/carryon.jar "$(jq -r '.[0].files[0].url' /tmp/v.json)"
       - run: chmod +x ./gradlew
       - run: ./gradlew build
-      - run: timeout 420 ./gradlew runClientGameTest --stacktrace
+      - run: timeout 540 ./gradlew runClientGameTest --stacktrace
       - name: Depose le .jar et les captures dans la branche resultats-26.1.2
         if: always()
         run: |

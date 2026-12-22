@@ -2,8 +2,10 @@ package fr.bouclierporteur;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
@@ -11,15 +13,21 @@ import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.player.Player;
 
 /** Monter, descendre et garder les clients synchronisés. Tout l'état vit côté serveur. */
@@ -29,6 +37,11 @@ public final class Transport {
 	/** Dernière liste de passagers envoyée à chaque porteur. */
 	private static final Map<UUID, List<Integer>> DERNIER_ENVOI = new HashMap<>();
 
+	private static final TagKey<EntityType<?>> INTERDITS = TagKey.create(
+			Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(BouclierPorteur.MOD_ID, "interdits"));
+	/** Golem de fer et ravageur : 100. Warden : 500. */
+	private static final float VIE_MAX = 150;
+
 	private Transport() {
 	}
 
@@ -37,18 +50,20 @@ public final class Transport {
 		Identifier phase = Identifier.fromNamespaceAndPath(BouclierPorteur.MOD_ID, "avant");
 		UseEntityCallback.EVENT.addPhaseOrdering(phase, Event.DEFAULT_PHASE);
 		UseEntityCallback.EVENT.register(phase, (joueur, monde, main, cible, impact) -> {
-			if (main != InteractionHand.MAIN_HAND || !(cible instanceof Player autre)
-					|| joueur.isSpectator() || autre.isSpectator() || !joueur.getMainHandItem().isEmpty()) {
+			if (main != InteractionHand.MAIN_HAND || joueur.isSpectator() || cible.isSpectator()
+					|| !joueur.getMainHandItem().isEmpty()) {
 				return InteractionResult.PASS;
 			}
 
 			Player porteur;
-			Player passager;
-			if (joueur.isShiftKeyDown() && BouclierPorteur.porteBouclier(joueur)) {
-				// Le porteur, accroupi, soulève le joueur visé.
+			Entity passager;
+			if (joueur.isShiftKeyDown() && BouclierPorteur.porteBouclier(joueur)
+					&& (cible instanceof Player || cible instanceof Mob)) {
+				// Le porteur, accroupi, soulève le joueur ou la créature visée.
 				porteur = joueur;
-				passager = autre;
-			} else if (!joueur.isShiftKeyDown() && BouclierPorteur.porteBouclier(autre)) {
+				passager = cible;
+			} else if (!joueur.isShiftKeyDown() && cible instanceof Player autre
+					&& BouclierPorteur.porteBouclier(autre)) {
 				// Le joueur grimpe de lui-même sur le porteur.
 				porteur = autre;
 				passager = joueur;
@@ -56,34 +71,75 @@ public final class Transport {
 				return InteractionResult.PASS;
 			}
 
-			if (porteur instanceof ServerPlayer p && passager instanceof ServerPlayer q) {
-				if (p.getPassengers().size() >= BouclierPorteur.MAX_PASSAGERS) {
-					((ServerPlayer) joueur).sendOverlayMessage(
-							Component.translatable("message.bouclier_porteur.complet"));
+			if (porteur instanceof ServerPlayer p) {
+				if (passager instanceof Mob mob && estInterdit(mob)) {
+					prevenir(joueur, "interdit");
+				} else if (p.getPassengers().size() >= BouclierPorteur.MAX_PASSAGERS) {
+					prevenir(joueur, "complet");
 				} else {
-					faireMonter(q, p);
+					faireMonter(passager, p);
 				}
 			}
 			return InteractionResult.SUCCESS;
 		});
 
 		// Un passager dont la tête touche un plafond ne doit pas étouffer.
+		// Et une créature portée ne blesse pas les joueurs au contact.
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entite, source, montant) ->
-				!(source.is(DamageTypes.IN_WALL) && PASSAGERS.containsKey(entite.getUUID())));
+				!(source.is(DamageTypes.IN_WALL) && PASSAGERS.containsKey(entite.getUUID()))
+						&& !(entite instanceof Player && source.getDirectEntity() instanceof Mob mob && estPorte(mob)));
 
+		// À l'arrêt, les créatures doivent être au sol pour être sauvegardées avec le monde.
+		ServerLifecycleEvents.SERVER_STOPPING.register(serveur -> {
+			for (ServerPlayer joueur : serveur.getPlayerList().getPlayers()) {
+				passagersDe(joueur).forEach(Entity::stopRiding);
+			}
+		});
 		ServerTickEvents.END_SERVER_TICK.register(Transport::tick);
 		ServerLifecycleEvents.SERVER_STOPPED.register(serveur -> {
 			PASSAGERS.clear();
 			DERNIER_ENVOI.clear();
+			Lancer.vider();
 		});
 	}
 
-	public static boolean faireMonter(ServerPlayer passager, ServerPlayer porteur) {
+	private static void prevenir(Player joueur, String message) {
+		((ServerPlayer) joueur).sendOverlayMessage(
+				Component.translatable("message." + BouclierPorteur.MOD_ID + "." + message));
+	}
+
+	/** Boss connus, plus toute créature dont la vie maximale trahit un boss ajouté par un mod. */
+	public static boolean estInterdit(Mob mob) {
+		return mob.is(INTERDITS) || mob.getMaxHealth() > VIE_MAX;
+	}
+
+	public static boolean estPorte(Mob mob) {
+		return mob.getVehicle() instanceof Player porteur
+				&& porteur.getUUID().equals(PASSAGERS.get(mob.getUUID()));
+	}
+
+	public static boolean faireMonter(Entity passager, ServerPlayer porteur) {
 		if (Boucles.creerait(passager, porteur) || passager.level() != porteur.level()
 				|| !passager.isAlive() || !porteur.isAlive()
 				|| porteur.getPassengers().size() >= BouclierPorteur.MAX_PASSAGERS
 				|| !BouclierPorteur.porteBouclier(porteur)) {
 			return false;
+		}
+		if (passager instanceof Mob mob) {
+			if (estInterdit(mob)) {
+				return false;
+			}
+			// On ne prend pas l'animal apprivoisé d'un autre joueur.
+			if (mob instanceof TamableAnimal animal && animal.getOwnerReference() != null
+					&& !animal.getOwnerReference().matches(porteur)) {
+				return false;
+			}
+			mob.ejectPassengers();
+			mob.getNavigation().stop();
+			mob.setTarget(null);
+			if (mob instanceof Creeper creeper) {
+				creeper.setSwellDir(-1);
+			}
 		}
 		if (!passager.startRiding(porteur, true, false)) {
 			return false;
@@ -92,12 +148,11 @@ public final class Transport {
 		return true;
 	}
 
-	/** Les joueurs actuellement portés grâce au bouclier. */
-	public static List<ServerPlayer> passagersDe(ServerPlayer porteur) {
-		List<ServerPlayer> resultat = new ArrayList<>();
-		for (Entity entite : porteur.getPassengers()) {
-			if (entite instanceof ServerPlayer passager
-					&& porteur.getUUID().equals(PASSAGERS.get(passager.getUUID()))) {
+	/** Joueurs et créatures actuellement portés grâce au bouclier. */
+	public static List<Entity> passagersDe(ServerPlayer porteur) {
+		List<Entity> resultat = new ArrayList<>();
+		for (Entity passager : porteur.getPassengers()) {
+			if (porteur.getUUID().equals(PASSAGERS.get(passager.getUUID()))) {
 				resultat.add(passager);
 			}
 		}
@@ -106,19 +161,19 @@ public final class Transport {
 
 	private static void tick(MinecraftServer serveur) {
 		TeleportationWaystone.tick(serveur);
+		Lancer.tick(serveur);
 
-		PASSAGERS.entrySet().removeIf(lien -> {
-			ServerPlayer passager = serveur.getPlayerList().getPlayer(lien.getKey());
-			if (passager == null || !(passager.getVehicle() instanceof ServerPlayer porteur)
-					|| !porteur.getUUID().equals(lien.getValue())) {
-				return true;
+		Set<UUID> encorePortes = new HashSet<>();
+		for (ServerPlayer porteur : serveur.getPlayerList().getPlayers()) {
+			for (Entity passager : passagersDe(porteur)) {
+				if (BouclierPorteur.porteBouclier(porteur)) {
+					encorePortes.add(passager.getUUID());
+				} else {
+					passager.stopRiding();
+				}
 			}
-			if (!BouclierPorteur.porteBouclier(porteur)) {
-				passager.stopRiding();
-				return true;
-			}
-			return false;
-		});
+		}
+		PASSAGERS.keySet().retainAll(encorePortes);
 
 		// Minecraft prévient les joueurs alentour mais jamais le porteur lui-même.
 		List<ServerPlayer> joueurs = serveur.getPlayerList().getPlayers();
