@@ -53,6 +53,28 @@ public class TransportClientTest implements FabricClientGameTest {
 			context.runOnClient(c -> c.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
 			context.waitTicks(20);
 			context.takeScreenshot("1_bouclier_sur_la_tete");
+			context.runOnClient(c -> c.player.setXRot(-50));
+			context.waitTicks(5);
+			context.takeScreenshot("1b_vue_de_dessus");
+
+			// Apparence en main, de jour
+			serveur.runOnServer(s -> porteur(s).setItemSlot(EquipmentSlot.MAINHAND,
+					new ItemStack(BouclierPorteur.BOUCLIER)));
+			context.runOnClient(c -> c.player.setXRot(0));
+			context.waitTicks(15);
+			context.takeScreenshot("1c_en_main_3e_personne");
+			context.getInput().holdKey(options -> options.keyUse);
+			context.waitTicks(10);
+			context.takeScreenshot("1d_blocage_3e_personne");
+			context.runOnClient(c -> c.options.setCameraType(CameraType.FIRST_PERSON));
+			context.waitTicks(5);
+			context.takeScreenshot("1e_blocage_1re_personne");
+			context.getInput().releaseKey(options -> options.keyUse);
+			context.waitTicks(15);
+			context.takeScreenshot("1f_en_main_1re_personne");
+			serveur.runOnServer(s -> porteur(s).setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY));
+			context.runOnClient(c -> c.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+			context.waitTicks(5);
 
 			serveur.runOnServer(s -> {
 				for (int i = 0; i < 4; i++) {
