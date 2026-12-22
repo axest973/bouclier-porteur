@@ -242,11 +242,14 @@ public class TransportClientTest implements FabricClientGameTest {
 
 	private net.minecraft.world.entity.Mob mob;
 	private double distanceMax;
+	private double distanceFinale;
+	private int ticksVol;
 
 	private void lancerEtMesurer(ClientGameTestContext context, TestSingleplayerContext monde, String nom, double minimum) {
 		var serveur = monde.getServer();
 		double[] depart = serveur.computeOnServer(s -> new double[] {porteur(s).getX(), porteur(s).getZ()});
 		distanceMax = 0;
+		ticksVol = 0;
 		context.getInput().holdKey(fr.bouclierporteur.client.BouclierPorteurClient.touche);
 		context.waitTicks(12);
 		context.takeScreenshot(nom + "_charge");
@@ -260,10 +263,16 @@ public class TransportClientTest implements FabricClientGameTest {
 			if (i == 10) {
 				context.takeScreenshot(nom + "_en_vol");
 			}
-			serveur.runOnServer(s -> distanceMax = Math.max(distanceMax,
-					Math.hypot(mob.getX() - depart[0], mob.getZ() - depart[1])));
+			serveur.runOnServer(s -> {
+				double d = Math.hypot(mob.getX() - depart[0], mob.getZ() - depart[1]);
+				if (fr.bouclierporteur.Lancer.enVol(mob)) {
+					distanceMax = Math.max(distanceMax, d);
+					ticksVol++;
+				}
+				distanceFinale = d;
+			});
 		}
-		System.out.println("[essai] " + nom + " distance " + distanceMax);
+		System.out.println("[essai] " + nom + " vol " + distanceMax + " (" + ticksVol + " ticks), puis a pied " + distanceFinale);
 		verifier(!mob.isPassenger(), nom + " : pas lance");
 		verifier(distanceMax <= 15.0, nom + " : trop loin " + distanceMax);
 		verifier(distanceMax >= minimum, nom + " : trop court " + distanceMax);
