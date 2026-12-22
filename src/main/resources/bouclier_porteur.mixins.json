@@ -4,8 +4,13 @@
   "compatibilityLevel": "JAVA_25",
   "mixins": [
     "EntityMixin",
+    "LivingEntityMixin",
     "MobMixin",
     "ServerPlayerMixin"
+  ],
+  "client": [
+    "client.AvatarRendererMixin",
+    "client.PlayerModelMixin"
   ],
   "injectors": {
     "defaultRequire": 1

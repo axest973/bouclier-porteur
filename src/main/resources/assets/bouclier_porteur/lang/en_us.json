@@ -3,5 +3,6 @@
   "message.bouclier_porteur.complet": "There is no room left on the shield",
   "key.bouclier_porteur.lancer": "Throw passenger (hold)",
   "key.category.bouclier_porteur.principal": "Carrier Shield",
-  "message.bouclier_porteur.interdit": "This creature is too powerful to be carried"
+  "message.bouclier_porteur.interdit": "This creature is too powerful to be carried",
+  "message.bouclier_porteur.main_gauche": "Your off hand must stay free to support the shield"
 }

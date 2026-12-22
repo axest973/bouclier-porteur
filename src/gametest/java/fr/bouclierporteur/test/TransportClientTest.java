@@ -53,6 +53,7 @@ public class TransportClientTest implements FabricClientGameTest {
 			context.runOnClient(c -> c.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
 			context.waitTicks(20);
 			context.takeScreenshot("1_bouclier_sur_la_tete");
+			testerEquipement(context, monde);
 			// Mannequins : tete penchee (face du bouclier), puis bouclier en main vu des deux cotes
 			serveur.runOnServer(s -> {
 				ServerPlayer p = porteur(s);
@@ -253,6 +254,9 @@ public class TransportClientTest implements FabricClientGameTest {
 		context.getInput().releaseKey(fr.bouclierporteur.client.BouclierPorteurClient.touche);
 		for (int i = 0; i < 90; i++) {
 			context.waitTick();
+			if (nom.equals("9_plat") && i >= 1 && i <= 9 && i % 2 == 1) {
+				context.takeScreenshot("9_geste_" + i);
+			}
 			if (i == 10) {
 				context.takeScreenshot(nom + "_en_vol");
 			}
@@ -264,6 +268,74 @@ public class TransportClientTest implements FabricClientGameTest {
 		verifier(distanceMax <= 15.0, nom + " : trop loin " + distanceMax);
 		verifier(distanceMax >= minimum, nom + " : trop court " + distanceMax);
 	}
+
+	private void testerEquipement(ClientGameTestContext context, TestSingleplayerContext monde) {
+		var serveur = monde.getServer();
+		serveur.runOnServer(s -> {
+			ServerPlayer p = porteur(s);
+			verifier(p.getArmorValue() == 1, "armure : " + p.getArmorValue());
+			var registre = s.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT);
+			ItemStack pile = new ItemStack(BouclierPorteur.BOUCLIER);
+			for (var enchantement : registre.listElements().toList()) {
+				String nom = enchantement.key().identifier().getPath();
+				boolean attendu = List.of("mending", "protection", "unbreaking").contains(nom);
+				verifier(pile.canBeEnchantedWith(enchantement,
+						net.fabricmc.fabric.api.item.v1.EnchantingContext.ACCEPTABLE) == attendu, "enchantement " + nom);
+			}
+			verifier(pile.isEnchantable(), "refuse par la table d'enchantement");
+
+			// Main gauche occupee : ni clic, ni emplacement du casque
+			p.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+			ItemStack torche = new ItemStack(net.minecraft.world.item.Items.TORCH, 5);
+			p.setItemSlot(EquipmentSlot.OFFHAND, torche);
+			p.setItemSlot(EquipmentSlot.MAINHAND, pile);
+			p.setShiftKeyDown(true);
+			pile.use(p.level(), p, net.minecraft.world.InteractionHand.MAIN_HAND);
+			verifier(!BouclierPorteur.porteBouclier(p), "equipe malgre la main gauche occupee");
+			verifier(!p.inventoryMenu.getSlot(5).mayPlace(pile), "casque accepte malgre la main gauche occupee");
+			p.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+			verifier(p.inventoryMenu.getSlot(5).mayPlace(pile), "casque refuse avec la main gauche libre");
+			pile.use(p.level(), p, net.minecraft.world.InteractionHand.MAIN_HAND);
+			p.setShiftKeyDown(false);
+			verifier(BouclierPorteur.porteBouclier(p), "non equipe avec la main gauche libre");
+
+			// Objet mis ensuite dans la main gauche : il revient, sans perte
+			p.setItemSlot(EquipmentSlot.OFFHAND, torche);
+		});
+		context.waitTicks(3);
+		serveur.runOnServer(s -> {
+			ServerPlayer p = porteur(s);
+			verifier(p.getOffhandItem().isEmpty() && p.getMainHandItem().getCount() == 5, "torches perdues");
+			p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+
+			// Raccommodage et Protection en conditions reelles
+			var registre = s.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT);
+			ItemStack tete = p.getItemBySlot(EquipmentSlot.HEAD);
+			p.hurtServer(p.level(), p.damageSources().generic(), 10);
+			perteSans = p.getMaxHealth() - p.getHealth();
+			p.setHealth(p.getMaxHealth());
+			p.invulnerableTime = 0;
+			tete.enchant(registre.getOrThrow(net.minecraft.world.item.enchantment.Enchantments.PROTECTION), 4);
+			p.hurtServer(p.level(), p.damageSources().generic(), 10);
+			float perteAvec = p.getMaxHealth() - p.getHealth();
+			System.out.println("[essai] degats sans protection " + perteSans + ", avec " + perteAvec);
+			verifier(perteAvec < perteSans, "Protection sans effet");
+			p.setHealth(p.getMaxHealth());
+			tete.enchant(registre.getOrThrow(net.minecraft.world.item.enchantment.Enchantments.MENDING), 1);
+			tete.setDamageValue(100);
+			net.minecraft.world.entity.ExperienceOrb.award(p.level(), p.position(), 20);
+		});
+		context.waitTicks(40);
+		serveur.runOnServer(s -> {
+			ItemStack tete = porteur(s).getItemBySlot(EquipmentSlot.HEAD);
+			System.out.println("[essai] usure apres raccommodage " + tete.getDamageValue());
+			verifier(tete.getDamageValue() < 100, "Raccommodage sans effet");
+			porteur(s).setItemSlot(EquipmentSlot.HEAD, new ItemStack(BouclierPorteur.BOUCLIER));
+		});
+		context.waitTicks(10);
+	}
+
+	private float perteSans;
 
 	/** Le vrai client est lance par un ami ; il court et saute en l'air pour tenter d'aller plus loin. */
 	private void testerLancerJoueur(ClientGameTestContext context, TestSingleplayerContext monde) {

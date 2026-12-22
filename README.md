@@ -20,6 +20,9 @@ Les passagers suivent le porteur quand il utilise une waystone, un parchemin ou 
 
 Recette : selle en haut, perle de l'Ender / bouclier / perle de l'Ender au milieu, cuir en bas.
 
+Sur la tête, le bouclier donne 1 point d'armure et la main gauche doit rester libre.
+Enchantements possibles : Raccommodage, Protection et Solidité.
+
 ## Obtenir le .jar
 
 **Avec GitHub (rien à installer)** : crée un dépôt, envoie tout le contenu de ce dossier

@@ -131,7 +131,7 @@ public final class Lancer {
 			limiter(vol);
 		}
 
-		porteur.swing(InteractionHand.MAIN_HAND, true);
+		porteur.swing(InteractionHand.OFF_HAND, true);
 		porteur.level().playSound(null, porteur.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
 				SoundSource.PLAYERS, 1F, 0.7F + 0.5F * puissance);
 		return true;

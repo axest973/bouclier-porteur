@@ -3,5 +3,6 @@
   "message.bouclier_porteur.complet": "Il n'y a plus de place sur le bouclier",
   "key.bouclier_porteur.lancer": "Lancer le passager (maintenir)",
   "key.category.bouclier_porteur.principal": "Bouclier porteur",
-  "message.bouclier_porteur.interdit": "Cette créature est trop puissante pour être portée"
+  "message.bouclier_porteur.interdit": "Cette créature est trop puissante pour être portée",
+  "message.bouclier_porteur.main_gauche": "Il faut garder la main gauche libre pour soutenir le bouclier"
 }

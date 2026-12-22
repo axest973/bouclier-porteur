@@ -28,7 +28,9 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 
 /** Monter, descendre et garder les clients synchronisés. Tout l'état vit côté serveur. */
 public final class Transport {
@@ -103,7 +105,7 @@ public final class Transport {
 		});
 	}
 
-	private static void prevenir(Player joueur, String message) {
+	static void prevenir(Player joueur, String message) {
 		((ServerPlayer) joueur).sendOverlayMessage(
 				Component.translatable("message." + BouclierPorteur.MOD_ID + "." + message));
 	}
@@ -162,6 +164,20 @@ public final class Transport {
 	private static void tick(MinecraftServer serveur) {
 		TeleportationWaystone.tick(serveur);
 		Lancer.tick(serveur);
+
+		// La main gauche soutient le bouclier : ce qu'on y met revient dans l'inventaire.
+		for (ServerPlayer joueur : serveur.getPlayerList().getPlayers()) {
+			ItemStack mainGauche = joueur.getOffhandItem();
+			if (joueur.isAlive() && !mainGauche.isEmpty() && BouclierPorteur.porteBouclier(joueur)) {
+				joueur.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+				if (joueur.getMainHandItem().isEmpty()) {
+					joueur.setItemInHand(InteractionHand.MAIN_HAND, mainGauche);
+				} else {
+					joueur.getInventory().placeItemBackInInventory(mainGauche);
+				}
+				prevenir(joueur, "main_gauche");
+			}
+		}
 
 		Set<UUID> encorePortes = new HashSet<>();
 		for (ServerPlayer porteur : serveur.getPlayerList().getPlayers()) {
