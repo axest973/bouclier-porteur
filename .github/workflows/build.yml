@@ -34,6 +34,12 @@ jobs:
           distribution: 'microsoft'
           cache: gradle
       - run: sudo apt-get update && sudo apt-get install -y xvfb mesa-vulkan-drivers libgl1-mesa-dri libglx-mesa0
+      - name: Carry On (test de compatibilite)
+        run: |
+          mkdir -p mods-test
+          curl -fsSG 'https://api.modrinth.com/v2/project/carry-on/version' --data-urlencode 'loaders=["fabric"]' --data-urlencode 'game_versions=["26.1.2"]' > /tmp/v.json
+          jq -r '.[0].version_number' /tmp/v.json
+          curl -fsSL -o mods-test/carryon.jar "$(jq -r '.[0].files[0].url' /tmp/v.json)"
       - run: chmod +x ./gradlew
       - run: ./gradlew build
       - run: timeout 420 ./gradlew runClientGameTest --stacktrace

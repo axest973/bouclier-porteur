@@ -103,6 +103,50 @@ public class TransportClientTest implements FabricClientGameTest {
 			verifierPassagers(context, serveur.computeOnServer(s -> porteur(s).getPassengers().size()), 4);
 			context.takeScreenshot("2_quatre_passagers");
 
+			// Boucles : soi-meme, l'un sur l'autre, puis boucle forcee par un mod fautif
+			serveur.runOnServer(s -> {
+				ServerPlayer p = porteur(s);
+				ServerPlayer ami = amis.get(0);
+				ami.setItemSlot(EquipmentSlot.HEAD, new ItemStack(BouclierPorteur.BOUCLIER));
+				verifier(!p.startRiding(p, true, false), "un joueur s'assoit sur lui-meme");
+				verifier(!p.startRiding(ami, true, false), "boucle entre deux joueurs");
+				verifier(!Transport.faireMonter(p, ami), "boucle par le bouclier");
+				p.getKnownMovement();
+				ami.getKnownMovement();
+				try {
+					var champ = net.minecraft.world.entity.Entity.class.getDeclaredField("vehicle");
+					champ.setAccessible(true);
+					champ.set(p, p);
+					boolean plante = false;
+					try {
+						p.getKnownMovement();
+					} catch (StackOverflowError e) {
+						plante = true;
+					}
+					verifier(!plante, "le garde-fou ne protege pas du plantage");
+					verifier(p.getVehicle() == null, "boucle non cassee");
+				} catch (ReflectiveOperationException e) {
+					throw new AssertionError(e);
+				}
+				ami.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+				verifier(p.getPassengers().size() == 4, "passagers perdus");
+
+				// Vrais clics, avec Carry On installe : un seul mod doit repondre
+				ami.stopRiding();
+				p.setShiftKeyDown(true);
+				for (int i = 0; i < 3; i++) {
+					net.fabricmc.fabric.api.event.player.UseEntityCallback.EVENT.invoker().interact(
+							p, p.level(), net.minecraft.world.InteractionHand.MAIN_HAND, ami, null);
+				}
+				p.setShiftKeyDown(false);
+				verifier(ami.getVehicle() == p, "accroupi + clic droit ne souleve pas");
+				ami.stopRiding();
+				net.fabricmc.fabric.api.event.player.UseEntityCallback.EVENT.invoker().interact(
+						ami, p.level(), net.minecraft.world.InteractionHand.MAIN_HAND, p, null);
+				verifier(ami.getVehicle() == p, "clic droit ne fait pas grimper");
+			});
+			context.waitTicks(20);
+
 			// Meme dimension
 			serveur.runOnServer(s -> teleporter(s, s.overworld(), 300));
 			context.waitTicks(100);

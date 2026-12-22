@@ -44,6 +44,8 @@ dependencies {
 	compileOnly("net.blay09.mods:balm-fabric:${project.balm_version}") { transitive = false }
 	compileOnly("net.blay09.mods:shogi-api:${project.shogi_version}") { transitive = false }
 
+	// Carry On, telecharge par le test automatique pour verifier la compatibilite
+	gametestRuntimeOnly fileTree(dir: 'mods-test', include: '*.jar')
 	gametestImplementation "maven.modrinth:waystones:${project.waystones_version}+fabric-26.1.2"
 	gametestImplementation("net.blay09.mods:balm-fabric:${project.balm_version}") { transitive = false }
 	gametestImplementation("net.blay09.mods:shogi-api:${project.shogi_version}") { transitive = false }

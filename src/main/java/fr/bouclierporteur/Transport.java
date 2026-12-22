@@ -7,11 +7,13 @@ import java.util.Map;
 import java.util.UUID;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -31,7 +33,10 @@ public final class Transport {
 	}
 
 	public static void initialiser() {
-		UseEntityCallback.EVENT.register((joueur, monde, main, cible, impact) -> {
+		// Avant les autres mods : Carry On utilise aussi accroupi + clic droit sur un joueur.
+		Identifier phase = Identifier.fromNamespaceAndPath(BouclierPorteur.MOD_ID, "avant");
+		UseEntityCallback.EVENT.addPhaseOrdering(phase, Event.DEFAULT_PHASE);
+		UseEntityCallback.EVENT.register(phase, (joueur, monde, main, cible, impact) -> {
 			if (main != InteractionHand.MAIN_HAND || !(cible instanceof Player autre)
 					|| joueur.isSpectator() || autre.isSpectator() || !joueur.getMainHandItem().isEmpty()) {
 				return InteractionResult.PASS;
@@ -74,7 +79,7 @@ public final class Transport {
 	}
 
 	public static boolean faireMonter(ServerPlayer passager, ServerPlayer porteur) {
-		if (passager == porteur || passager.level() != porteur.level()
+		if (Boucles.creerait(passager, porteur) || passager.level() != porteur.level()
 				|| !passager.isAlive() || !porteur.isAlive()
 				|| porteur.getPassengers().size() >= BouclierPorteur.MAX_PASSAGERS
 				|| !BouclierPorteur.porteBouclier(porteur)) {
