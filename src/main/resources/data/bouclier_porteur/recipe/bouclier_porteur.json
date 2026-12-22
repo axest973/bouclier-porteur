@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "S": "minecraft:saddle",
+    "E": "minecraft:ender_pearl",
+    "B": "minecraft:shield",
+    "L": "minecraft:leather"
+  },
+  "pattern": [
+    " S ",
+    "EBE",
+    " L "
+  ],
+  "result": {
+    "id": "bouclier_porteur:bouclier_porteur"
+  }
+}

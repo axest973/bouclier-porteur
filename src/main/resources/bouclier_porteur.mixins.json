@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "fr.bouclierporteur.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "EntityMixin",
+    "ServerPlayerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

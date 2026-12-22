@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "bouclier_porteur",
+  "version": "${version}",
+  "name": "Bouclier Porteur",
+  "description": "Un bouclier à porter sur la tête pour transporter jusqu'à 4 joueurs, y compris à travers les waystones.",
+  "authors": [],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["fr.bouclierporteur.BouclierPorteur"]
+  },
+  "mixins": ["bouclier_porteur.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4-",
+    "java": ">=25",
+    "fabric-api": "*",
+    "balm": "*",
+    "waystones": ">=26.4.0.1"
+  }
+}
