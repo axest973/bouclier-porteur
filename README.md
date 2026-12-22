@@ -1,4 +1,4 @@
-# Bouclier Porteur (Fabric 26.4.1)
+# Bouclier Porteur (Fabric 26.1.2)
 
 Un bouclier à porter sur la tête pour transporter jusqu'à 4 joueurs, y compris avec Waystones.
 
@@ -27,4 +27,4 @@ Le .jar est dans `build/libs`.
 
 ## Installation
 
-À mettre dans `mods` sur le serveur **et** chez chaque joueur, avec Fabric API, Balm et Waystones.
+À mettre dans `mods` sur le serveur **et** chez chaque joueur, avec Fabric API, Balm, Shogi et Waystones.

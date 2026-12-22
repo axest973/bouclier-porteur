@@ -40,13 +40,14 @@ dependencies {
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
 	// Necessaires pour compiler seulement : en jeu, ce sont les mods installes qui servent.
-	compileOnly "maven.modrinth:waystones:${project.waystones_version}+fabric-26.4"
+	compileOnly "maven.modrinth:waystones:${project.waystones_version}+fabric-26.1.2"
 	compileOnly("net.blay09.mods:balm-fabric:${project.balm_version}") { transitive = false }
 	compileOnly("net.blay09.mods:shogi-api:${project.shogi_version}") { transitive = false }
 
-	gametestImplementation "maven.modrinth:waystones:${project.waystones_version}+fabric-26.4"
+	gametestImplementation "maven.modrinth:waystones:${project.waystones_version}+fabric-26.1.2"
 	gametestImplementation("net.blay09.mods:balm-fabric:${project.balm_version}") { transitive = false }
-	gametestCompileOnly("net.blay09.mods:shogi-api:${project.shogi_version}") { transitive = false }
+	gametestImplementation("net.blay09.mods:shogi-api:${project.shogi_version}") { transitive = false }
+	gametestImplementation("net.blay09.mods:shogi-fabric:${project.shogi_version}") { transitive = false }
 }
 
 processResources {

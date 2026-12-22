@@ -12,11 +12,11 @@
   },
   "mixins": ["bouclier_porteur.mixins.json"],
   "depends": {
-    "fabricloader": ">=0.20.1",
-    "minecraft": "~26.4-",
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~26.1.2",
     "java": ">=25",
     "fabric-api": "*",
     "balm": "*",
-    "waystones": ">=26.4.0.1"
+    "waystones": ">=26.1.2"
   }
 }

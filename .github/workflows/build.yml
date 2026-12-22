@@ -1,7 +1,7 @@
 name: build
 on:
   push:
-    branches-ignore: [resultats]
+    branches-ignore: ["resultats*"]
   workflow_dispatch:
 
 jobs:
@@ -37,7 +37,7 @@ jobs:
       - run: chmod +x ./gradlew
       - run: ./gradlew build
       - run: timeout 420 ./gradlew runClientGameTest --stacktrace
-      - name: Depose le .jar et les captures dans la branche resultats
+      - name: Depose le .jar et les captures dans la branche resultats-26.1.2
         if: always()
         run: |
           mkdir -p /tmp/r/captures
@@ -45,7 +45,7 @@ jobs:
           find . -path '*screenshots*' -name '*.png' -exec cp {} /tmp/r/captures/ \; || true
           find build -name 'latest.log' -exec cp {} /tmp/r/ \; || true
           cd /tmp/r
-          git init -q -b resultats
+          git init -q -b resultats-26.1.2
           git add -A
           git -c user.name=github-actions -c user.email=actions@github.com commit --allow-empty -qm "Resultats de ${GITHUB_SHA}"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" resultats
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" resultats-26.1.2

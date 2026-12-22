@@ -37,7 +37,7 @@ public class TransportClientTest implements FabricClientGameTest {
 		MixinEnvironment.getCurrentEnvironment().audit();
 
 		try (TestSingleplayerContext monde = context.worldBuilder().create()) {
-			monde.getConnection().waitForChunksRender();
+			monde.getClientLevel().waitForChunksRender();
 			var serveur = monde.getServer();
 
 			serveur.runOnServer(s -> {
