@@ -10,13 +10,13 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.component.BlocksAttacks;
 import net.minecraft.world.level.Level;
 
 /** En main : bloque comme un bouclier. Accroupi + clic droit : se pose sur la tête. */
-public class BouclierPorteurItem extends Item {
+public class BouclierPorteurItem extends ShieldItem {
 	public BouclierPorteurItem(Properties proprietes) {
 		super(proprietes.delayedComponent(DataComponents.BLOCKS_ATTACKS, contexte -> new BlocksAttacks(
 				0.25F,

@@ -3,8 +3,8 @@
   "display": {
     "thirdperson_righthand": {
       "rotation": [
-        45,
-        -35,
+        -45,
+        145,
         0
       ],
       "translation": [
@@ -20,8 +20,8 @@
     },
     "thirdperson_lefthand": {
       "rotation": [
-        45,
-        -35,
+        -45,
+        145,
         0
       ],
       "translation": [
@@ -42,7 +42,7 @@
         0
       ],
       "translation": [
-        -4,
+        -5,
         5,
         0
       ],
@@ -59,7 +59,7 @@
         0
       ],
       "translation": [
-        -4,
+        -5,
         5,
         0
       ],
