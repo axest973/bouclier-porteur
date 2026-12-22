@@ -10,6 +10,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
@@ -18,10 +19,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.phys.Vec3;
 
-/** Lance la derniere creature posee sur le bouclier, sans jamais depasser la portee maximale. */
+/** Lance le dernier passager (joueur ou creature) pose sur le bouclier, sans jamais depasser la portee maximale. */
 public final class Lancer {
 	public static final double PORTEE_MAX = 15;
 	/** En dessous, on depose la creature devant soi au lieu de la lancer. */
@@ -31,12 +33,12 @@ public final class Lancer {
 	private static final Map<UUID, Vol> EN_VOL = new HashMap<>();
 
 	private static final class Vol {
-		final Mob mob;
+		final LivingEntity mob;
 		final Vec3 depart;
 		int ticks;
 		int auSol;
 
-		Vol(Mob mob, Vec3 depart) {
+		Vol(LivingEntity mob, Vec3 depart) {
 			this.mob = mob;
 			this.depart = depart;
 		}
@@ -55,11 +57,27 @@ public final class Lancer {
 		}
 	}
 
+	/** Envoye au joueur lance : son propre client calcule son vol et applique la portee. */
+	public record Envol(double departX, double departZ, double x, double y, double z) implements CustomPacketPayload {
+		public static final Type<Envol> TYPE = new Type<>(
+				Identifier.fromNamespaceAndPath(BouclierPorteur.MOD_ID, "envol"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, Envol> CODEC = StreamCodec.composite(
+				ByteBufCodecs.DOUBLE, Envol::departX, ByteBufCodecs.DOUBLE, Envol::departZ,
+				ByteBufCodecs.DOUBLE, Envol::x, ByteBufCodecs.DOUBLE, Envol::y, ByteBufCodecs.DOUBLE, Envol::z,
+				Envol::new);
+
+		@Override
+		public Type<Envol> type() {
+			return TYPE;
+		}
+	}
+
 	private Lancer() {
 	}
 
 	public static void initialiser() {
 		PayloadTypeRegistry.serverboundPlay().register(Demande.TYPE, Demande.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(Envol.TYPE, Envol.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(Demande.TYPE, (demande, contexte) ->
 				lancer(contexte.player(), demande.puissance()));
 	}
@@ -69,9 +87,9 @@ public final class Lancer {
 			return false;
 		}
 		float puissance = Math.clamp(demandee, 0F, 1F);
-		Mob mob = null;
+		LivingEntity mob = null;
 		for (var passager : Transport.passagersDe(porteur)) {
-			if (passager instanceof Mob m) {
+			if (passager instanceof LivingEntity m) {
 				mob = m;
 			}
 		}
@@ -80,6 +98,10 @@ public final class Lancer {
 		}
 
 		mob.stopRiding();
+		if (mob instanceof ServerPlayer joueur) {
+			// Sans cela, son client se croit encore assis et ignore la suite.
+			joueur.connection.send(new ClientboundSetPassengersPacket(porteur));
+		}
 		double angle = Math.toRadians(porteur.getYRot());
 		Vec3 devant = new Vec3(-Math.sin(angle), 0, Math.cos(angle));
 		if (puissance < PUISSANCE_MIN) {
@@ -100,7 +122,14 @@ public final class Lancer {
 		mob.needsSync = true;
 		Vol vol = new Vol(mob, porteur.position());
 		EN_VOL.put(mob.getUUID(), vol);
-		limiter(vol);
+		if (mob instanceof ServerPlayer joueur) {
+			Vec3 vitesse = joueur.getDeltaMovement();
+			if (ServerPlayNetworking.canSend(joueur, Envol.TYPE)) {
+				ServerPlayNetworking.send(joueur, new Envol(vol.depart.x, vol.depart.z, vitesse.x, vitesse.y, vitesse.z));
+			}
+		} else {
+			limiter(vol);
+		}
 
 		porteur.swing(InteractionHand.MAIN_HAND, true);
 		porteur.level().playSound(null, porteur.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
@@ -109,11 +138,14 @@ public final class Lancer {
 	}
 
 	/** Place la creature, sauf si elle finirait dans un mur : elle reste alors ou elle est descendue. */
-	private static void placer(Mob mob, Vec3 position) {
+	private static void placer(LivingEntity mob, Vec3 position) {
 		Vec3 avant = mob.position();
 		mob.setPos(position);
 		if (!mob.level().noCollision(mob)) {
 			mob.setPos(avant);
+		}
+		if (mob instanceof ServerPlayer joueur) {
+			joueur.teleportTo(joueur.getX(), joueur.getY(), joueur.getZ());
 		}
 	}
 
@@ -148,7 +180,11 @@ public final class Lancer {
 				vols.remove();
 				continue;
 			}
-			limiter(vol);
+			// Seule la chute sous le point de depart compte : un lancer sur terrain plat ne blesse pas.
+			vol.mob.fallDistance = Math.max(0, vol.depart.y - vol.mob.getY());
+			if (vol.mob instanceof Mob) {
+				limiter(vol);
+			}
 		}
 	}
 

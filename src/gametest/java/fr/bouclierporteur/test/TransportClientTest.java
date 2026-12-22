@@ -103,6 +103,7 @@ public class TransportClientTest implements FabricClientGameTest {
 			verifierPassagers(context, serveur.computeOnServer(s -> porteur(s).getPassengers().size()), 4);
 			context.takeScreenshot("2_quatre_passagers");
 
+			testerLancerJoueur(context, monde);
 			testerCreatures(context, monde);
 
 			// Boucles : soi-meme, l'un sur l'autre, puis boucle forcee par un mod fautif
@@ -262,6 +263,75 @@ public class TransportClientTest implements FabricClientGameTest {
 		verifier(!mob.isPassenger(), nom + " : pas lance");
 		verifier(distanceMax <= 15.0, nom + " : trop loin " + distanceMax);
 		verifier(distanceMax >= minimum, nom + " : trop court " + distanceMax);
+	}
+
+	/** Le vrai client est lance par un ami ; il court et saute en l'air pour tenter d'aller plus loin. */
+	private void testerLancerJoueur(ClientGameTestContext context, TestSingleplayerContext monde) {
+		var serveur = monde.getServer();
+		serveur.runOnServer(s -> {
+			amis.forEach(net.minecraft.world.entity.Entity::stopRiding);
+			// Ce que fait la touche R du porteur, avec un ami comme passager
+			verifier(Transport.faireMonter(amis.get(1), porteur(s)), "ami non monte");
+		});
+		context.waitTicks(5);
+		context.getInput().holdKeyFor(fr.bouclierporteur.client.BouclierPorteurClient.touche, 20);
+		context.waitTicks(5);
+		serveur.runOnServer(s -> verifier(!amis.get(1).isPassenger(), "ami non lance par la touche"));
+
+		for (int hauteur : new int[] {0, 50}) {
+			serveur.runOnServer(s -> {
+				ServerPlayer p = porteur(s);
+				ServerPlayer lanceur = amis.get(0);
+				BlockPos sol = p.blockPosition().above(hauteur);
+				if (hauteur > 0) {
+					p.level().setBlockAndUpdate(sol.below(), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+				}
+				lanceur.teleportTo(sol.getX() + 0.5, sol.getY(), sol.getZ() + 0.5);
+				lanceur.setYRot(p.getYRot());
+				lanceur.setXRot(0);
+				lanceur.setItemSlot(EquipmentSlot.HEAD, new ItemStack(BouclierPorteur.BOUCLIER));
+				verifier(Transport.faireMonter(p, lanceur), "le vrai joueur ne monte pas");
+			});
+			context.waitTicks(15);
+			double[] depart = serveur.computeOnServer(s -> new double[] {amis.get(0).getX(), amis.get(0).getZ()});
+			context.getInput().holdKey(options -> options.keyUp);
+			context.getInput().holdKey(options -> options.keySprint);
+			serveur.runOnServer(s -> verifier(fr.bouclierporteur.Lancer.lancer(amis.get(0), 1F), "pas de lancer"));
+			double max = 0;
+			boolean parti = false;
+			for (int i = 0; i < 160; i++) {
+				context.waitTick();
+				if (i == 12) {
+					context.takeScreenshot("12_joueur_lance_" + hauteur);
+				}
+				double[] etat = context.computeOnClient(c -> new double[] {
+						Math.hypot(c.player.getX() - depart[0], c.player.getZ() - depart[1]), c.player.onGround() ? 1 : 0});
+				parti |= etat[1] == 0 && i > 3;
+				max = Math.max(max, etat[0]);
+				if (parti && etat[1] == 1) {
+					break;
+				}
+			}
+			context.getInput().releaseKey(options -> options.keyUp);
+			context.getInput().releaseKey(options -> options.keySprint);
+			System.out.println("[essai] joueur lance de " + hauteur + " distance " + max);
+			verifier(max <= 15.0, "joueur trop loin : " + max);
+			verifier(max >= 9, "joueur trop pres : " + max);
+			context.waitTicks(5);
+			if (hauteur == 0) {
+				serveur.runOnServer(s -> verifier(porteur(s).getHealth() == porteur(s).getMaxHealth(), "blesse sur terrain plat"));
+				serveur.runCommand("gamemode creative Player0");
+			}
+		}
+		serveur.runCommand("gamemode survival Player0");
+		serveur.runOnServer(s -> {
+			amis.get(0).setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+			for (int i = 0; i < 4; i++) {
+				amis.get(i).teleportTo(porteur(s).getX() + 1, porteur(s).getY(), porteur(s).getZ());
+				verifier(Transport.faireMonter(amis.get(i), porteur(s)), "un ami ne remonte pas");
+			}
+		});
+		context.waitTicks(20);
 	}
 
 	private void testerCreatures(ClientGameTestContext context, TestSingleplayerContext monde) {

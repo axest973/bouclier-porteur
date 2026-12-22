@@ -13,7 +13,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.LivingEntity;
 import org.lwjgl.glfw.GLFW;
 
 public class BouclierPorteurClient implements ClientModInitializer {
@@ -33,7 +33,11 @@ public class BouclierPorteurClient implements ClientModInitializer {
 		touche = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.bouclier_porteur.lancer",
 				InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R, categorie));
 
+		ClientPlayNetworking.registerGlobalReceiver(Lancer.Envol.TYPE, (envol, contexte) ->
+				VolClient.commencer(contexte.player(), envol));
+
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			VolClient.tick(client.player);
 			if (!peutLancer(client)) {
 				ticks = 0;
 			} else if (touche.isDown()) {
@@ -65,6 +69,6 @@ public class BouclierPorteurClient implements ClientModInitializer {
 	private static boolean peutLancer(Minecraft client) {
 		return client.player != null && client.screen == null
 				&& BouclierPorteur.porteBouclier(client.player)
-				&& client.player.getPassengers().stream().anyMatch(Mob.class::isInstance);
+				&& client.player.getPassengers().stream().anyMatch(LivingEntity.class::isInstance);
 	}
 }
