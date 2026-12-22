@@ -13,6 +13,7 @@ jobs:
         with:
           java-version: '25'
           distribution: 'microsoft'
+          cache: gradle
       - run: chmod +x ./gradlew
       - run: ./gradlew build --stacktrace
       - uses: actions/upload-artifact@v7
@@ -31,6 +32,7 @@ jobs:
         with:
           java-version: '25'
           distribution: 'microsoft'
+          cache: gradle
       - run: sudo apt-get update && sudo apt-get install -y xvfb mesa-vulkan-drivers libgl1-mesa-dri libglx-mesa0
       - run: chmod +x ./gradlew
       - run: ./gradlew build
@@ -40,10 +42,10 @@ jobs:
         run: |
           mkdir -p /tmp/r/captures
           cp build/libs/*.jar /tmp/r/ || true
-          find . -path '*screenshots*' -name '*.png' -exec cp {} /tmp/r/captures/ \;
-          find build -name 'latest.log' -exec cp {} /tmp/r/ \;
+          find . -path '*screenshots*' -name '*.png' -exec cp {} /tmp/r/captures/ \; || true
+          find build -name 'latest.log' -exec cp {} /tmp/r/ \; || true
           cd /tmp/r
           git init -q -b resultats
           git add -A
-          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "Resultats de ${GITHUB_SHA}"
+          git -c user.name=github-actions -c user.email=actions@github.com commit --allow-empty -qm "Resultats de ${GITHUB_SHA}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" resultats
