@@ -1,5 +1,8 @@
 name: build
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches-ignore: [resultats]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -19,20 +22,28 @@ jobs:
 
   test:
     runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
         with:
           java-version: '25'
           distribution: 'microsoft'
-      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri
+      - run: sudo apt-get update && sudo apt-get install -y xvfb mesa-vulkan-drivers libgl1-mesa-dri libglx-mesa0
       - run: chmod +x ./gradlew
-      - run: xvfb-run -a ./gradlew runClientGameTest --stacktrace
-      - uses: actions/upload-artifact@v7
+      - run: ./gradlew build
+      - run: timeout 420 ./gradlew runClientGameTest --stacktrace
+      - name: Depose le .jar et les captures dans la branche resultats
         if: always()
-        with:
-          name: captures-test
-          path: |
-            build/run/**/screenshots/
-            build/run/**/logs/latest.log
-            build/run/**/crash-reports/
+        run: |
+          mkdir -p /tmp/r/captures
+          cp build/libs/*.jar /tmp/r/ || true
+          find . -path '*screenshots*' -name '*.png' -exec cp {} /tmp/r/captures/ \;
+          find build -name 'latest.log' -exec cp {} /tmp/r/ \;
+          cd /tmp/r
+          git init -q -b resultats
+          git add -A
+          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "Resultats de ${GITHUB_SHA}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" resultats
