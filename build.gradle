@@ -16,6 +16,16 @@ repositories {
 	}
 }
 
+// Tests automatiques : un vrai client Minecraft avec Waystones (voir src/gametest)
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "bouclier_porteur_test"
+		enableGameTests = false
+		enableClientGameTests = true
+	}
+}
+
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
@@ -25,6 +35,10 @@ dependencies {
 	compileOnly "maven.modrinth:waystones:${project.waystones_version}+fabric-26.4"
 	compileOnly("net.blay09.mods:balm-fabric:${project.balm_version}") { transitive = false }
 	compileOnly("net.blay09.mods:shogi-api:${project.shogi_version}") { transitive = false }
+
+	gametestImplementation "maven.modrinth:waystones:${project.waystones_version}+fabric-26.4"
+	gametestImplementation("net.blay09.mods:balm-fabric:${project.balm_version}") { transitive = false }
+	gametestCompileOnly("net.blay09.mods:shogi-api:${project.shogi_version}") { transitive = false }
 }
 
 processResources {

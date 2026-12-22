@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "bouclier_porteur_test",
+  "version": "1.0.0",
+  "name": "Bouclier Porteur (tests)",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-client-gametest": ["fr.bouclierporteur.test.TransportClientTest"]
+  }
+}
