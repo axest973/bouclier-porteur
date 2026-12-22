@@ -53,34 +53,26 @@ public class TransportClientTest implements FabricClientGameTest {
 			context.runOnClient(c -> c.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
 			context.waitTicks(20);
 			context.takeScreenshot("1_bouclier_sur_la_tete");
-			// Trois amis en vitrine : bouclier sur la tete, puis en main vu de chaque cote
+			// Mannequins : tete penchee (face du bouclier), puis bouclier en main vu des deux cotes
 			serveur.runOnServer(s -> {
 				ServerPlayer p = porteur(s);
+				double angle = Math.toRadians(p.getYRot());
 				for (int i = 0; i < 3; i++) {
-					ServerPlayer ami = amis.get(i);
-					ami.setItemSlot(i == 0 ? EquipmentSlot.HEAD : EquipmentSlot.MAINHAND,
-							new ItemStack(BouclierPorteur.BOUCLIER));
-					double angle = Math.toRadians(p.getYRot());
-					double cote = i == 0 ? 0 : i == 1 ? 1.6 : -1.6;
-					ami.snapTo(p.getX() + 1.5 * -Math.sin(angle) + cote * Math.cos(angle), p.getY(),
-							p.getZ() + 1.5 * Math.cos(angle) + cote * Math.sin(angle),
-							p.getYRot() + (i == 1 ? 90 : i == 2 ? -90 : 0), 0);
-					ami.setYHeadRot(ami.getYRot());
-					ami.setYBodyRot(ami.getYRot());
+					double cote = (i - 1) * 1.4;
+					String equipement = i == 1
+							? "equipment:{head:{id:\"bouclier_porteur:bouclier_porteur\"}},Pose:{Head:[70f,0f,0f]}"
+							: "equipment:{mainhand:{id:\"bouclier_porteur:bouclier_porteur\"}}";
+					s.getCommands().performPrefixedCommand(s.createCommandSourceStack(), String.format(java.util.Locale.ROOT,
+							"summon minecraft:armor_stand %.2f %.2f %.2f {Tags:[\"vitrine\"],ShowArms:1b,Rotation:[%.1ff,0f],%s}",
+							p.getX() - 1.2 * Math.sin(angle) + cote * Math.cos(angle), p.getY(),
+							p.getZ() + 1.2 * Math.cos(angle) + cote * Math.sin(angle),
+							p.getYRot() + (i - 1) * 90, equipement));
 				}
 			});
-			context.runOnClient(c -> c.player.setXRot(-55));
 			context.waitTicks(20);
-			context.takeScreenshot("1b_vue_de_dessus");
-			context.runOnClient(c -> c.player.setXRot(-10));
-			context.waitTicks(5);
-			context.takeScreenshot("1b2_cotes");
-			serveur.runOnServer(s -> {
-				for (int i = 0; i < 3; i++) {
-					amis.get(i).setItemSlot(i == 0 ? EquipmentSlot.HEAD : EquipmentSlot.MAINHAND, ItemStack.EMPTY);
-					amis.get(i).snapTo(porteur(s).getX() + 3, porteur(s).getY(), porteur(s).getZ());
-				}
-			});
+			context.takeScreenshot("1b_mannequins");
+			serveur.runCommand("kill @e[tag=vitrine]");
+			context.waitTicks(25);
 
 			// Apparence en main, de jour
 			serveur.runOnServer(s -> porteur(s).setItemSlot(EquipmentSlot.MAINHAND,
