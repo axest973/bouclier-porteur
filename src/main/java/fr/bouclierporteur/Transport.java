@@ -65,9 +65,10 @@ public final class Transport {
 				porteur = joueur;
 				passager = cible;
 			} else if (!joueur.isShiftKeyDown() && cible instanceof Player autre
-					&& BouclierPorteur.porteBouclier(autre)) {
-				// Le joueur grimpe de lui-même sur le porteur.
-				porteur = autre;
+					&& BouclierPorteur.porteBouclier(racine(autre)) && racine(autre) != racine(joueur)) {
+				// Le joueur grimpe de lui-même. Un passager est à hauteur des yeux et cache le porteur :
+				// cliquer sur l'un ou sur l'autre revient au même.
+				porteur = racine(autre);
 				passager = joueur;
 			} else {
 				return InteractionResult.PASS;
@@ -120,7 +121,34 @@ public final class Transport {
 				&& porteur.getUUID().equals(PASSAGERS.get(mob.getUUID()));
 	}
 
-	public static boolean faireMonter(Entity passager, ServerPlayer porteur) {
+	/** Le porteur tout en bas : un joueur déjà assis sur un bouclier ne porte personne lui-même. */
+	private static Player racine(Player joueur) {
+		Player courant = joueur;
+		for (int i = 0; i < 8 && courant.getVehicle() instanceof Player porteur
+				&& BouclierPorteur.porteBouclier(porteur); i++) {
+			courant = porteur;
+		}
+		return courant;
+	}
+
+	/** Tout le monde côte à côte : quiconque est assis sur un passager rejoint le bouclier, ou descend. */
+	private static void aplatir(ServerPlayer porteur) {
+		if (!BouclierPorteur.porteBouclier(porteur) || racine(porteur) != porteur) {
+			return;
+		}
+		for (Entity passager : List.copyOf(porteur.getPassengers())) {
+			if (!(passager instanceof Player)) {
+				continue; // un cavalier squelette reste sur son araignée
+			}
+			for (Entity audessus : List.copyOf(passager.getPassengers())) {
+				audessus.stopRiding();
+				faireMonter(audessus, porteur);
+			}
+		}
+	}
+
+	public static boolean faireMonter(Entity passager, ServerPlayer vise) {
+		ServerPlayer porteur = racine(vise) instanceof ServerPlayer bas ? bas : vise;
 		if (Boucles.creerait(passager, porteur) || passager.level() != porteur.level()
 				|| !passager.isAlive() || !porteur.isAlive()
 				|| porteur.getPassengers().size() >= BouclierPorteur.MAX_PASSAGERS
@@ -178,6 +206,8 @@ public final class Transport {
 				prevenir(joueur, "main_gauche");
 			}
 		}
+
+		List.copyOf(serveur.getPlayerList().getPlayers()).forEach(Transport::aplatir);
 
 		Set<UUID> encorePortes = new HashSet<>();
 		for (ServerPlayer porteur : serveur.getPlayerList().getPlayers()) {

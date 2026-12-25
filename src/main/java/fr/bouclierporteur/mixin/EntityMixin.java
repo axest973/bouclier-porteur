@@ -54,7 +54,7 @@ public abstract class EntityMixin {
 			x = place == 0 ? 0.5 : -0.5;
 		} else if (total > 2) {
 			x = place % 2 == 0 ? 0.5 : -0.5;
-			z = place < 2 ? 0.5 : -0.5;
+			z = place < 2 ? 0.65 : -0.65;
 		}
 		Vec3 decalage = new Vec3(x, 0, z).yRot((float) Math.toRadians(-porteur.yBodyRot));
 		// 0.25 : tête + épaisseur du bouclier. Un joueur assis est posé sur les hanches, un mob sur les pieds.

@@ -298,11 +298,13 @@ public class TransportClientTest implements FabricClientGameTest {
 			c.player.setXRot(0);
 		});
 		List<String> echecs = new ArrayList<>();
+		double[] base = serveur.computeOnServer(s -> new double[] {porteur(s).getX(), porteur(s).getY(), porteur(s).getZ()});
 
 		// 1. Le vrai joueur vise un porteur qui a deja quelqu'un, avec puis sans bouclier sur ce passager
 		for (boolean passagerEquipe : new boolean[] {false, true}) {
 			serveur.runOnServer(s -> {
 				porteur(s).setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+				porteur(s).teleportTo(base[0], base[1], base[2]);
 				amis.get(0).setItemSlot(EquipmentSlot.HEAD, new ItemStack(BouclierPorteur.BOUCLIER));
 				amis.get(1).setItemSlot(EquipmentSlot.HEAD,
 						passagerEquipe ? new ItemStack(BouclierPorteur.BOUCLIER) : ItemStack.EMPTY);
@@ -321,8 +323,12 @@ public class TransportClientTest implements FabricClientGameTest {
 				echecs.add("clic " + passagerEquipe + " -> " + monture);
 			}
 			serveur.runOnServer(s -> {
+				if (amis.get(0).getPassengers().size() != 2) {
+					echecs.add("pas deux passagers cote a cote");
+				}
 				porteur(s).stopRiding();
 				amis.get(1).stopRiding();
+				porteur(s).teleportTo(base[0], base[1], base[2]);
 				amis.get(1).setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
 			});
 			context.waitTicks(5);
@@ -377,9 +383,10 @@ public class TransportClientTest implements FabricClientGameTest {
 		serveur.runOnServer(s -> {
 			amis.get(3).stopRiding();
 			amis.get(3).startRiding(amis.get(0), true, false);
+			verifier(amis.get(3).getVehicle() == amis.get(0), "le test ne cree pas de tour");
 		});
 		context.waitTicks(3);
-		boolean tour = serveur.computeOnServer(s -> amis.get(3).getVehicle() == amis.get(0));
+		boolean tour = serveur.computeOnServer(s -> amis.get(3).getVehicle() != porteur(s) || !amis.get(0).getPassengers().isEmpty());
 		System.out.println("[essai] tour de joueurs : " + tour);
 		if (tour) {
 			echecs.add("tour");
