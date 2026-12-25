@@ -332,6 +332,11 @@ public class TransportClientTest implements FabricClientGameTest {
 				amis.get(1).setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
 			});
 			context.waitTicks(5);
+			int fantomes = context.computeOnClient(c -> (int) c.level.players().stream().filter(j -> j.isPassenger()).count());
+			System.out.println("[essai] passagers fantomes a l'ecran apres descente simultanee : " + fantomes);
+			if (fantomes > 0) {
+				echecs.add("fantomes " + fantomes);
+			}
 		}
 
 		// 2. Le vrai joueur souleve quatre amis l'un apres l'autre, dont certains ont aussi un bouclier
