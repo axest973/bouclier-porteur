@@ -53,6 +53,8 @@ public class TransportClientTest implements FabricClientGameTest {
 			context.runOnClient(c -> c.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
 			context.waitTicks(20);
 			context.takeScreenshot("1_bouclier_sur_la_tete");
+			testerMainGauche(context, monde);
+			testerVraisClics(context, monde);
 			testerEquipement(context, monde);
 			// Mannequins : tete penchee (face du bouclier), puis bouclier en main vu des deux cotes
 			serveur.runOnServer(s -> {
@@ -276,6 +278,161 @@ public class TransportClientTest implements FabricClientGameTest {
 		verifier(!mob.isPassenger(), nom + " : pas lance");
 		verifier(distanceMax <= 15.0, nom + " : trop loin " + distanceMax);
 		verifier(distanceMax >= minimum, nom + " : trop court " + distanceMax);
+	}
+
+	/** Place un joueur simule devant le vrai joueur, et montre son casque au client. */
+	private static void placerDevant(MinecraftServer s, ServerPlayer ami, double distance) {
+		ServerPlayer p = porteur(s);
+		double angle = Math.toRadians(p.getYRot());
+		ami.stopRiding();
+		ami.teleportTo(p.getX() - distance * Math.sin(angle), p.getY(), p.getZ() + distance * Math.cos(angle));
+		p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket(ami.getId(),
+				List.of(com.mojang.datafixers.util.Pair.of(EquipmentSlot.HEAD, ami.getItemBySlot(EquipmentSlot.HEAD).copy()))));
+	}
+
+	/** Tout passe par la visee et le clic du vrai client, comme en jeu. */
+	private void testerVraisClics(ClientGameTestContext context, TestSingleplayerContext monde) {
+		var serveur = monde.getServer();
+		context.runOnClient(c -> {
+			c.options.setCameraType(CameraType.FIRST_PERSON);
+			c.player.setXRot(0);
+		});
+		List<String> echecs = new ArrayList<>();
+
+		// 1. Le vrai joueur vise un porteur qui a deja quelqu'un, avec puis sans bouclier sur ce passager
+		for (boolean passagerEquipe : new boolean[] {false, true}) {
+			serveur.runOnServer(s -> {
+				porteur(s).setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+				amis.get(0).setItemSlot(EquipmentSlot.HEAD, new ItemStack(BouclierPorteur.BOUCLIER));
+				amis.get(1).setItemSlot(EquipmentSlot.HEAD,
+						passagerEquipe ? new ItemStack(BouclierPorteur.BOUCLIER) : ItemStack.EMPTY);
+				placerDevant(s, amis.get(1), 2);
+				placerDevant(s, amis.get(0), 2);
+				Transport.faireMonter(amis.get(1), amis.get(0));
+			});
+			context.waitTicks(15);
+			context.takeScreenshot("0_visee_" + passagerEquipe);
+			context.getInput().pressKey(options -> options.keyUse);
+			context.waitTicks(10);
+			String monture = serveur.computeOnServer(s -> porteur(s).getVehicle() == null ? "rien"
+					: porteur(s).getVehicle().getPlainTextName());
+			System.out.println("[essai] clic a hauteur des yeux, passager equipe " + passagerEquipe + " : monte sur " + monture);
+			if (!monture.equals("Ami1")) {
+				echecs.add("clic " + passagerEquipe + " -> " + monture);
+			}
+			serveur.runOnServer(s -> {
+				porteur(s).stopRiding();
+				amis.get(1).stopRiding();
+				amis.get(1).setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+			});
+			context.waitTicks(5);
+		}
+
+		// 2. Le vrai joueur souleve quatre amis l'un apres l'autre, dont certains ont aussi un bouclier
+		serveur.runOnServer(s -> {
+			porteur(s).setItemSlot(EquipmentSlot.HEAD, new ItemStack(BouclierPorteur.BOUCLIER));
+			for (int i = 0; i < 5; i++) {
+				amis.get(i).setItemSlot(EquipmentSlot.HEAD,
+						i % 2 == 0 ? new ItemStack(BouclierPorteur.BOUCLIER) : ItemStack.EMPTY);
+				placerDevant(s, amis.get(i), -6);
+			}
+		});
+		context.waitTicks(5);
+		context.getInput().holdKey(options -> options.keyShift);
+		for (int i = 0; i < 4; i++) {
+			int n = i;
+			serveur.runOnServer(s -> placerDevant(s, amis.get(n), 2));
+			context.waitTicks(10);
+			context.getInput().pressKey(options -> options.keyUse);
+			context.waitTicks(10);
+		}
+		context.getInput().releaseKey(options -> options.keyShift);
+		context.waitTicks(10);
+		serveur.runOnServer(s -> {
+			for (int i = 0; i < 4; i++) {
+				var v = amis.get(i).getVehicle();
+				System.out.println("[essai] souleve : ami " + (i + 1) + " sur " + (v == null ? "rien" : v.getPlainTextName())
+						+ " a " + amis.get(i).position().subtract(porteur(s).position()));
+				if (v != porteur(s)) {
+					echecs.add("souleve " + (i + 1));
+				}
+			}
+		});
+		double ecart = context.computeOnClient(c -> {
+			double min = 99;
+			var liste = c.player.getPassengers();
+			for (int i = 0; i < liste.size(); i++) {
+				for (int j = 0; j < i; j++) {
+					min = Math.min(min, Math.hypot(liste.get(i).getX() - liste.get(j).getX(), liste.get(i).getZ() - liste.get(j).getZ()));
+				}
+			}
+			return min;
+		});
+		System.out.println("[essai] ecart minimal entre passagers " + ecart);
+		context.runOnClient(c -> c.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+		context.waitTicks(5);
+		context.takeScreenshot("0_souleves");
+
+		// 3. Un autre mod ou un clic fait monter le 5e sur un passager : pas de tour
+		serveur.runOnServer(s -> {
+			amis.get(3).stopRiding();
+			amis.get(3).startRiding(amis.get(0), true, false);
+		});
+		context.waitTicks(3);
+		boolean tour = serveur.computeOnServer(s -> amis.get(3).getVehicle() == amis.get(0));
+		System.out.println("[essai] tour de joueurs : " + tour);
+		if (tour) {
+			echecs.add("tour");
+		}
+		verifier(echecs.isEmpty(), "clics : " + echecs);
+		serveur.runOnServer(s -> {
+			for (ServerPlayer ami : amis) {
+				ami.stopRiding();
+				ami.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+				placerDevant(s, ami, 0);
+				ami.teleportTo(porteur(s).getX() + 2, porteur(s).getY(), porteur(s).getZ());
+			}
+		});
+		context.waitTicks(5);
+	}
+
+	private void testerMainGauche(ClientGameTestContext context, TestSingleplayerContext monde) {
+		var serveur = monde.getServer();
+		serveur.runOnServer(s -> {
+			ServerPlayer p = porteur(s);
+			p.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+			double angle = Math.toRadians(p.getYRot());
+			for (int i = 0; i < 4; i++) {
+				double cote = (i - 1.5) * 1.5;
+				s.getCommands().performPrefixedCommand(s.createCommandSourceStack(), String.format(java.util.Locale.ROOT,
+						"summon minecraft:armor_stand %.2f %.2f %.2f {Tags:[\"vitrine\"],ShowArms:1b,Rotation:[%.1ff,0f],equipment:{%s:{id:\"bouclier_porteur:bouclier_porteur\"}}}",
+						p.getX() + cote * Math.cos(angle) - 0.8 * Math.sin(angle), p.getY(),
+						p.getZ() + cote * Math.sin(angle) + 0.8 * Math.cos(angle),
+						p.getYRot() + (i % 2 == 0 ? -90 : 90), i < 2 ? "mainhand" : "offhand"));
+			}
+		});
+		context.waitTicks(15);
+		context.takeScreenshot("0g_vitrine_droite_puis_gauche");
+		serveur.runCommand("kill @e[tag=vitrine]");
+		context.waitTicks(25);
+		for (EquipmentSlot main : new EquipmentSlot[] {EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND}) {
+			serveur.runOnServer(s -> porteur(s).setItemSlot(main, new ItemStack(BouclierPorteur.BOUCLIER)));
+			for (CameraType vue : CameraType.values()) {
+				context.runOnClient(c -> c.options.setCameraType(vue));
+				context.waitTicks(10);
+				context.takeScreenshot("0g_" + main.getName() + "_" + vue.name().toLowerCase());
+				context.getInput().holdKey(options -> options.keyUse);
+				context.waitTicks(8);
+				context.takeScreenshot("0g_" + main.getName() + "_" + vue.name().toLowerCase() + "_blocage");
+				context.getInput().releaseKey(options -> options.keyUse);
+				context.waitTicks(5);
+			}
+			serveur.runOnServer(s -> porteur(s).setItemSlot(main, ItemStack.EMPTY));
+			context.waitTicks(3);
+		}
+		context.runOnClient(c -> c.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+		serveur.runOnServer(s -> porteur(s).setItemSlot(EquipmentSlot.HEAD, new ItemStack(BouclierPorteur.BOUCLIER)));
+		context.waitTicks(10);
 	}
 
 	private void testerEquipement(ClientGameTestContext context, TestSingleplayerContext monde) {
