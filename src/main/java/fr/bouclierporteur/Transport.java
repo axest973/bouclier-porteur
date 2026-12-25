@@ -13,6 +13,7 @@ import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
@@ -221,12 +222,15 @@ public final class Transport {
 		}
 		PASSAGERS.keySet().retainAll(encorePortes);
 
-		// Minecraft prévient les joueurs alentour mais jamais le porteur lui-même.
+		// Minecraft ne prévient jamais le porteur lui-même, et oublie les passagers qui montent ou descendent
+		// au même tick qu'un autre : leur client le croit encore assis. On renvoie donc la liste à tous.
 		List<ServerPlayer> joueurs = serveur.getPlayerList().getPlayers();
 		for (ServerPlayer joueur : joueurs) {
 			List<Integer> ids = joueur.getPassengers().stream().map(Entity::getId).toList();
 			if (!ids.equals(DERNIER_ENVOI.getOrDefault(joueur.getUUID(), List.of()))) {
-				joueur.connection.send(new ClientboundSetPassengersPacket(joueur));
+				ClientboundSetPassengersPacket paquet = new ClientboundSetPassengersPacket(joueur);
+				joueur.connection.send(paquet);
+				PlayerLookup.tracking(joueur).forEach(temoin -> temoin.connection.send(paquet));
 				DERNIER_ENVOI.put(joueur.getUUID(), ids);
 			}
 		}
